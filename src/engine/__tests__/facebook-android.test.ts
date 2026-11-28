@@ -41,6 +41,9 @@ const {
   hiddenStreams,
   ytdlpAlternatives,
   offerInstagramFullRoute,
+  offerFacebookFullRoute,
+  facebookFullHeights,
+  facebookFullSelection,
   instagramBestFallback,
   instagramNeedsFullEngine,
   mapYtdlpError,
@@ -248,6 +251,103 @@ describe("Facebook VP9 DASH needs the full route", () => {
   test("the Instagram message is still used for Instagram", () => {
     const v = ytdlpInfoToVideoInfo({ ...dashOnlyJson(), webpage_url: IG_URL, extractor: "Instagram" }, IG_URL);
     expect(videoRows(listFormats(v))[0].disabledReason).toMatch(/Instagram video/);
+  });
+});
+
+const A = "1406037693452367a";
+const V = { 1080: "1740195457241843v", 720: "1740195453908510v", 540: "1740195463908509v", 360: "1740195447241844v" };
+
+const ready = (json = videosJson) => {
+  const v = ytdlpInfoToVideoInfo(clone(json), json.webpage_url);
+  expect(offerFacebookFullRoute(v)).toBe(true);
+  return v;
+};
+
+describe("Facebook full route ready: every DASH height, Best = tallest", () => {
+
+  test("listed qualities: Best, 1080p, 720p, 540p, 360p (no nominal sd / hd rows); 1080p is the default", () => {
+    for (const json of [videosJson, watchJson]) {
+      const rows = videoRows(listFormats(ready(json)));
+      expect(ids(rows)).toEqual(["video:best", "video:1080", "video:720", "video:540", "video:360"]);
+      expect(rows.every((r) => r.needsMerge && r.ext === "mp4")).toBe(true);
+      expect(rows.find((r) => r.isDefault).id).toBe("video:1080");
+      expect(rows[1].label).toBe("1080p Full HD");
+    }
+  });
+
+  test("Best and 720p selection strings: DASH merge, then the progressive files as fallbacks", () => {
+    const v = ready();
+    expect(facebookFullSelection(v, "video:best")).toEqual(["-f", `${V[1080]}+${A}/hd/sd`, "--merge-output-format", "mp4"]);
+    expect(facebookFullSelection(v, "video:1080")).toEqual(facebookFullSelection(v, "video:best"));
+    expect(facebookFullSelection(v, "video:720")[1]).toBe(`${V[720]}+${A}/hd/sd`);
+    expect(facebookFullSelection(v, "video:540")[1]).toBe(`${V[540]}+${A}/sd/hd`);
+    expect(facebookFullSelection(v, "video:360")[1]).toBe(`${V[360]}+${A}/sd/hd`);
+    expect(facebookFullSelection(v, "video:2160")[1]).toBe(`${V[1080]}+${A}/hd/sd`);
+    expect(facebookFullHeights(v).map((h) => h.height)).toEqual([1080, 720, 540, 360]);
+  });
+
+  test("Facebook merges to mp4 only (VP9 stays in MP4, never mkv); other sites keep mp4/mkv", async () => {
+    const v = ready();
+    for (const id of ["video:best", "video:720", "video:360"]) {
+      const a = facebookFullSelection(v, id);
+      expect(a.slice(2)).toEqual(["--merge-output-format", "mp4"]);
+    }
+    const { selectionArgs } = await import("../ytdlp");
+    expect(selectionArgs({ formatId: "video:720", info: v }, { platform: "android" }).slice(-2)).toEqual(["--merge-output-format", "mp4/mkv"]);
+  });
+
+  test("audio, unknown heights and other hosts get no full selection", () => {
+    const v = ready();
+    expect(facebookFullSelection(v, "audio:m4a")).toBeNull();
+    expect(facebookFullSelection(v, "video:240")).toBeNull();
+    expect(pickYtdlpFormat(v, "audio:m4a")).toMatchObject({ formatId: A, ext: "m4a" });
+  });
+
+  test("DASH-only video (no sd / hd): same rows, selector without fallbacks", () => {
+    const v = ytdlpInfoToVideoInfo(dashOnlyJson(), FB_URL);
+    expect(offerFacebookFullRoute(v)).toBe(true);
+    expect(ids(videoRows(listFormats(v)))).toEqual(["video:best", "video:1080", "video:720", "video:540", "video:360"]);
+    expect(facebookFullSelection(v, "video:best")[1]).toBe(`${V[1080]}+${A}`);
+  });
+
+  test("not offered without DASH audio, without DASH video, or when hd is taller than every DASH height", () => {
+    const noAudio = clone(videosJson);
+    noAudio.formats = noAudio.formats.filter((f) => f.format_id !== A);
+    expect(offerFacebookFullRoute(ytdlpInfoToVideoInfo(noAudio, FB_URL))).toBe(false);
+    const noDash = clone(videosJson);
+    noDash.formats = noDash.formats.filter((f) => !f.format_id.endsWith("v"));
+    expect(offerFacebookFullRoute(ytdlpInfoToVideoInfo(noDash, FB_URL))).toBe(false);
+    const low = clone(videosJson);
+    low.formats = low.formats.filter((f) => f.format_id !== V[1080] && f.format_id !== V[720] && f.format_id !== V[540]);
+    expect(offerFacebookFullRoute(ytdlpInfoToVideoInfo(low, FB_URL))).toBe(false);
+  });
+
+  test("Instagram and TikTok are never offered the Facebook plan", () => {
+    for (const [url, extractor] of [
+      [IG_URL, "Instagram"],
+      [TT_URL, "TikTok"],
+    ]) {
+      const v = ytdlpInfoToVideoInfo({ ...clone(videosJson), webpage_url: url, extractor }, url);
+      expect(offerFacebookFullRoute(v)).toBe(false);
+      expect(facebookFullSelection(v, "video:best")).toBeNull();
+    }
+  });
+
+  test("the legacy ladder still ends at hd then sd for the fallback", () => {
+    const v = ready();
+    const primary = pickYtdlpFormat(v, "video:best");
+    expect(primary.formatId).toBe("hd");
+    expect(ytdlpAlternatives(v, "video:best", primary).clean.map((p) => p.formatId)).toEqual(["sd"]);
+  });
+});
+
+describe("Facebook full route not ready: unchanged", () => {
+  test("Best = hd, 720p and 360p nominal, no plan", () => {
+    const v = ytdlpInfoToVideoInfo(clone(videosJson), FB_URL);
+    expect(ids(videoRows(listFormats(v)))).toEqual(["video:best", "video:720", "video:360"]);
+    expect(facebookFullHeights(v)).toEqual([]);
+    expect(facebookFullSelection(v, "video:best")).toBeNull();
+    expect(pickYtdlpFormat(v, "video:best").formatId).toBe("hd");
   });
 });
 

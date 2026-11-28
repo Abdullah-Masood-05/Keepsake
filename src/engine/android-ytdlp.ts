@@ -355,6 +355,80 @@ export function instagramNeedsFullEngine(info: VideoInfo): boolean {
   return info.streams.some((s) => s.kind !== "audio-only") && !instagramBestFallback(info) && bestStreamsByHeight(info).size === 0;
 }
 
+/** One Facebook quality served by the full route: a DASH video-only stream plus the shared DASH audio. */
+export interface FacebookFullHeight {
+  height: number;
+  video: StreamInfo;
+  audio: StreamInfo;
+}
+
+interface FacebookFullPlan {
+  /** Heights, highest first. */
+  heights: FacebookFullHeight[];
+  /** Progressive "sd" / "hd" files, kept as in-selector fallbacks. */
+  progressive: StreamInfo[];
+}
+
+/** Infos for which index.ts found the full route ready and a usable DASH ladder (see offerFacebookFullRoute). */
+const facebookFull = new WeakMap<VideoInfo, FacebookFullPlan>();
+
+/** Format ids that may appear inside a -f selector (selection allow-list: keepsake_selection._FORMAT_ID). */
+const SAFE_FORMAT_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * Facebook only (index.ts, full route ready): every distinct DASH height (VP9 video-only in MP4) paired with the best
+ * DASH audio becomes a selectable quality that yt-dlp downloads and merges with the bundled ffmpeg. Returns false (and
+ * changes nothing) for other hosts, when no DASH video + audio pair exists, or when a progressive file is nominally
+ * taller than the tallest DASH height (then the legacy hd file is the better "Best"). The nominal sd/hd rows
+ * disappear from the picker once this is on; they stay in the selector as fallbacks.
+ */
+export function offerFacebookFullRoute(info: VideoInfo): boolean {
+  if (info.source !== "ytdlp" || !isFacebookHost(info.url)) return false;
+  const audio = info.streams
+    .filter((s) => s.kind === "audio-only" && (s.ext ?? "").toLowerCase() === "m4a" && SAFE_FORMAT_ID.test(s.id))
+    .toSorted(byAudioQuality)[0];
+  if (!audio) return false;
+  const rank = sameHeightRank(info);
+  const best = new Map<number, StreamInfo>();
+  for (const s of info.streams) {
+    if (s.kind !== "video-only" || !s.height || !SAFE_FORMAT_ID.test(s.id)) continue;
+    const prev = best.get(s.height);
+    if (!prev || rank(s, prev) < 0) best.set(s.height, s);
+  }
+  if (best.size === 0) return false;
+  const progressive = info.streams.filter((s) => s.kind === "progressive" && SAFE_FORMAT_ID.test(s.id));
+  const top = Math.max(...best.keys());
+  if (progressive.some((s) => (s.height ?? 0) > top)) return false;
+  const heights = [...best.entries()].toSorted((a, b) => b[0] - a[0]).map(([height, video]) => ({ height, video, audio }));
+  facebookFull.set(info, { heights, progressive });
+  return true;
+}
+
+/** Facebook qualities served by the full route, highest first; empty unless offerFacebookFullRoute accepted the info. */
+export function facebookFullHeights(info: VideoInfo): readonly FacebookFullHeight[] {
+  return facebookFull.get(info)?.heights ?? [];
+}
+
+/**
+ * Facebook only: the yt-dlp argv for "video:best" / "video:<h>" on the full route, or null (audio, other hosts, no plan,
+ * no height at or below the request). The selector is "<dash video>+<dash audio>" followed by the progressive files as
+ * fallbacks (nominal height at or below the request first, tallest first, then the taller ones), so a failed DASH
+ * fetch still yields hd / sd.
+ */
+export function facebookFullSelection(info: VideoInfo, uiFormatId: string): string[] | null {
+  const plan = facebookFull.get(info);
+  const [kind, arg] = uiFormatId.split(":");
+  if (!plan || kind !== "video") return null;
+  const limit = arg === "best" ? Number.POSITIVE_INFINITY : /^\d+$/.test(arg ?? "") ? Number(arg) : 0;
+  const hs = plan.heights.find((h) => h.height <= limit);
+  if (!hs) return null;
+  const cap = hs.height;
+  const within = plan.progressive.filter((s) => (s.height ?? 0) <= cap).toSorted((a, b) => (b.height ?? 0) - (a.height ?? 0));
+  const above = plan.progressive.filter((s) => (s.height ?? 0) > cap).toSorted((a, b) => (a.height ?? 0) - (b.height ?? 0));
+  const sel = [`${hs.video.id}+${hs.audio.id}`, ...[...within, ...above].map((s) => s.id)].join("/");
+  return ["-f", sel, "--merge-output-format", "mp4"];
+}
+
 export interface YtdlpPick {
   formatId: string;
   ext: string;

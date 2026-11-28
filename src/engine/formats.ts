@@ -15,6 +15,7 @@
 import type { AudioFormat, FormatOption, Platform, ThumbnailFormat, VideoInfo } from "../lib/types";
 import {
   bestStreamsByHeight,
+  facebookFullHeights,
   hiddenStreams,
   instagramBestFallback,
   instagramNeedsFullEngine,
@@ -223,7 +224,33 @@ function androidYtdlpOptions(info: VideoInfo): FormatOption[] {
   const byHeight = bestStreamsByHeight(info);
   const heights = [...byHeight.keys()].toSorted((a, b) => b - a);
   const top = heights.length > 0 ? byHeight.get(heights[0]) : undefined;
-  if (top) {
+  const fbFull = facebookFullHeights(info);
+  if (fbFull.length > 0) {
+    // Facebook, full route ready: every DASH height, merged by yt-dlp + the bundled ffmpeg into MP4. Best = the tallest.
+    const def = fbFull.find((f) => f.height <= 1080);
+    out.push({
+      id: "video:best",
+      mode: "video",
+      label: "Best available",
+      ext: "mp4",
+      isDefault: def === undefined,
+      needsMerge: true,
+      needsConversion: false,
+    });
+    for (const f of fbFull) {
+      out.push({
+        id: `video:${f.height}`,
+        mode: "video",
+        label: qualityLabel(f.height, f.video.fps),
+        height: f.height,
+        fps: f.video.fps || undefined,
+        ext: "mp4",
+        isDefault: f === def,
+        needsMerge: true,
+        needsConversion: false,
+      });
+    }
+  } else if (top) {
     const def = heights.find((h) => h <= 1080);
     out.push({
       id: "video:best",
