@@ -15,7 +15,7 @@ export function RecentStrip({ items }: { items: LibraryItem[] }) {
         <button
           type="button"
           onClick={() => navigate("library")}
-          className="relative rounded-sm text-[12px] font-medium text-accent transition-[opacity,transform] duration-150 before:absolute before:-inset-x-2 before:-inset-y-[16px] before:content-[''] hover:underline active:scale-[0.97]"
+          className="relative shrink-0 whitespace-nowrap rounded-sm text-[12px] font-medium text-accent transition-[opacity,transform] duration-150 before:absolute before:-left-2 before:right-0 before:-inset-y-[16px] before:content-[''] hover:underline active:scale-[0.97]"
         >
           View all
         </button>

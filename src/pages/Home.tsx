@@ -214,7 +214,7 @@ export function HomePage({ phone }: { phone: boolean }) {
                 : {
                     tone: "info",
                     title: "Clipboard is empty",
-                    body: "Copy a link from YouTube, TikTok or Instagram first.",
+                    body: "Copy a link from YouTube, TikTok, Instagram or Facebook first.",
                   },
             );
           inputRef.current?.focus();
@@ -767,8 +767,9 @@ function Link({ onClick, children }: { onClick: () => void; children: string }) 
     <button
       type="button"
       onClick={onClick}
-      // The ::before extends the hit area to 48px tall without changing the header layout.
-      className="relative rounded-sm text-[12px] font-medium text-accent transition-[opacity,transform] duration-150 before:absolute before:-inset-x-2 before:-inset-y-[16px] before:content-[''] hover:underline active:scale-[0.97]"
+      // The ::before extends the hit area to 48px tall (and leftwards) without changing the header layout; it stops at
+      // the right edge so it can't push the page wider than the screen.
+      className="relative shrink-0 whitespace-nowrap rounded-sm text-[12px] font-medium text-accent transition-[opacity,transform] duration-150 before:absolute before:-left-2 before:right-0 before:-inset-y-[16px] before:content-[''] hover:underline active:scale-[0.97]"
     >
       {children}
     </button>

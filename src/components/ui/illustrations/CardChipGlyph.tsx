@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./CardChipGlyph.css";
 
-export type CardChipGlyphName = "best" | "1080" | "720" | "audio" | "youtube" | "tiktok" | "instagram" | "more";
+export type CardChipGlyphName = "best" | "1080" | "720" | "audio" | "youtube" | "tiktok" | "instagram" | "facebook" | "more";
 
 const GOLD = "var(--ill-gold)";
 const STROKE = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -90,6 +90,13 @@ function glyph(name: CardChipGlyphName): ReactNode {
           <circle cx="10" cy="10" r="3.4" {...STROKE} />
           <circle className="cchip-part cchip-blink" cx="10" cy="10" r="1.2" fill="currentColor" />
           <circle className="cchip-part cchip-flash" cx="14.6" cy="5.4" r="1.1" fill={GOLD} />
+        </>
+      );
+    case "facebook":
+      return (
+        <>
+          <rect x="2.5" y="2.5" width="15" height="15" rx="4.5" {...STROKE} />
+          <path className="cchip-part cchip-pulse" d="M11.2 16.5V10.2H9.4M11.2 10.2V8c0-1.5.8-2.3 2.3-2.3h.9" {...STROKE} />
         </>
       );
     case "more":

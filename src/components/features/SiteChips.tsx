@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CardChipGlyph } from "../ui/illustrations/CardChipGlyph";
 import { t } from "../ui/motion";
 
-type SiteKey = "youtube" | "tiktok" | "instagram";
+type SiteKey = "youtube" | "tiktok" | "instagram" | "facebook";
 
 const SITES: { key: SiteKey; label: string; hint: string }[] = [
   {
@@ -21,6 +21,11 @@ const SITES: { key: SiteKey; label: string; hint: string }[] = [
     label: "Instagram",
     hint: "Public Reels and video posts. Tap the ⋯ menu, then Copy link (instagram.com/reel/…).",
   },
+  {
+    key: "facebook",
+    label: "Facebook",
+    hint: "Public videos and Reels. Tap Share, then Copy link (facebook.com/… or fb.watch/…).",
+  },
 ];
 
 const CHIP =
@@ -30,7 +35,7 @@ const CHIP =
 export function SiteChips({ onMore }: { onMore?: () => void }) {
   const reduced = useReducedMotion();
   const [site, setSite] = useState<SiteKey | null>(null);
-  const hint = SITES.find((s) => s.key === site)?.hint ?? "Copy a link from YouTube, TikTok or Instagram, then tap Paste.";
+  const hint = SITES.find((s) => s.key === site)?.hint ?? "Copy a link from YouTube, TikTok, Instagram or Facebook, then tap Paste.";
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
