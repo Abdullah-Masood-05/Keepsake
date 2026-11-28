@@ -26,7 +26,7 @@ import { computeStats, useLibrary } from "../state/library";
 import { isActive } from "../state/models";
 import { pickAndroidFolder } from "../engine/android-folder";
 import { DOWNLOADS_SAVE, GALLERY_SAVE } from "../engine/android-gallery";
-import { pickFolder, readClipboard } from "../state/native";
+import { pickFolder, readClipboard, readClipboardText } from "../state/native";
 import { toggleFavorite, useIsFavorite } from "../state/favorites";
 import { navigate, openAddLink, useCommand, type Command } from "../state/nav";
 import { useSources } from "../state/sources";
@@ -71,16 +71,6 @@ function presetChoice(format: FormatOption): PickerChoice {
     audioBitrate: format.mode === "audio" && HAS_BITRATE.has(format.audioFormat ?? "") ? 192 : undefined,
     streamId: undefined,
   };
-}
-
-/** Like readClipboard, but reports a blocked/unsupported clipboard so the UI can explain the fallback. */
-async function readClipboardChecked(): Promise<{ text: string; blocked: boolean }> {
-  if (!navigator.clipboard?.readText) return { text: "", blocked: true };
-  try {
-    return { text: await navigator.clipboard.readText(), blocked: false };
-  } catch {
-    return { text: "", blocked: true };
-  }
 }
 
 const RETRYABLE = new Set<string>(["network", "timeout", "rate_limited"]);
@@ -199,7 +189,7 @@ export function HomePage({ phone }: { phone: boolean }) {
         inputRef.current?.focus();
         inputRef.current?.select();
       } else if (c === "paste-and-fetch") {
-        void readClipboardChecked().then(({ text, blocked }) => {
+        void readClipboardText().then(({ text, blocked }) => {
           const v = text.trim();
           if (v) fetchNow(v);
           // Phone: explain why nothing happened instead of failing silently.
@@ -229,7 +219,9 @@ export function HomePage({ phone }: { phone: boolean }) {
   // Phones also check when Home opens and when the app returns to the foreground.
   const pageActive = usePageActive();
   useEffect(() => {
-    if (!clipboardDetect || !pageActive) return;
+    // Android 12+ shows a system "pasted from your clipboard" toast on every read, so there the
+    // clipboard is only read on an explicit Paste, never automatically.
+    if (!clipboardDetect || !pageActive || platform === "android") return;
     let last = "";
     const onFocus = () => {
       void readClipboard().then((text) => {
@@ -252,7 +244,7 @@ export function HomePage({ phone }: { phone: boolean }) {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [clipboardDetect, phone, pageActive]);
+  }, [clipboardDetect, phone, pageActive, platform]);
 
   const onDownload = (choice: PickerChoice) => {
     if (!info) return;

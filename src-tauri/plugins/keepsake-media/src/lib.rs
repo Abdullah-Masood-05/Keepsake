@@ -1158,6 +1158,13 @@ async fn run_editor_cancel<R: Runtime>(
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ClipboardReadResponse {
+    pub text: String,
+    pub blocked: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StoragePermissionStatusResponse {
     pub granted: bool,
     pub sdk: u32,
@@ -1279,6 +1286,12 @@ async fn storage_permission_status<R: Runtime>(
     run_storage_call(app, "storagePermissionStatus", NoArgs {}).await
 }
 
+/// Reads the system clipboard as text (Android WebView cannot; Android only).
+#[tauri::command]
+async fn clipboard_read<R: Runtime>(app: AppHandle<R>) -> Result<ClipboardReadResponse, String> {
+    run_storage_call(app, "clipboardRead", NoArgs {}).await
+}
+
 /// Prompts for the storage read permissions and resolves after the answer (Android only).
 #[tauri::command]
 async fn request_storage_permission<R: Runtime>(
@@ -1349,7 +1362,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             request_storage_permission,
             open_app_settings,
             source_folder,
-            save_to_relative_path
+            save_to_relative_path,
+            clipboard_read
         ])
         .setup(|app, api| {
             #[cfg(target_os = "android")]

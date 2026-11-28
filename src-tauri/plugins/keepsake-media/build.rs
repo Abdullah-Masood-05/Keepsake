@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "open_app_settings",
     "source_folder",
     "save_to_relative_path",
+    "clipboard_read",
     // Not in init()'s generate_handler: the JS addPluginListener / unregister calls for the
     // "keepsake-editor-progress" event go straight to the Kotlin Plugin base class, but they
     // still pass the ACL, so they need allow-register-listener / allow-remove-listener.
