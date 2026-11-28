@@ -128,7 +128,7 @@ invoke<{ ok: true; info: YtdlpInfo }>("plugin:keepsake-media|ytdlp_info", { url:
 invoke<{ path: string; bytes: number }>("plugin:keepsake-media|ytdlp_download",
   { url: string, formatId: string, outDir: string, fileName?: string })
 ```
-- Hosts: https only, `tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`, `instagram.com`, `instagr.am` (exact or subdomain). Checked in TS (`isAndroidYtdlpHost`) and again in Rust.
+- Hosts: https only, `tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`, `instagram.com`, `instagr.am`, `facebook.com`, `fb.watch`, `fb.com` (exact or subdomain). Checked in TS (`isAndroidYtdlpHost`) and again in Rust.
 - `YtdlpInfo` is a reduced payload: `id, title, uploader, duration, thumbnail, extractor, webpage_url, formats[]`; each format has `format_id, ext, vcodec, acodec, height, fps, filesize, protocol, format_note`, plus optional numbers `tbr`, `abr`, `width` (absent or `null` when unknown). No stream URLs, headers or cookies reach JS.
 - `formatId` is ONE concrete yt-dlp `format_id` (`A-Z a-z 0-9 _ - .`, 1..64 chars) taken from the info; TS only picks http/https single-file formats (m3u8/HLS and DASH-segment formats are dropped in `ytdlpInfoToVideoInfo`).
 - Quality list and pick (TikTok/Instagram/other non-YouTube) share one function, `bestStreamsByHeight(info)` in `android-ytdlp.ts`: `listFormats` (`formats.ts`) shows exactly its heights and `pickYtdlpFormat` downloads exactly the stream it holds for the chosen height, so a listed height never silently resolves to a different or lower file.

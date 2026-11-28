@@ -3,9 +3,9 @@
  * lower-cased yt-dlp extractor key ("youtube", "youtubetab", "instagram", "tiktok",
  * "soundcloud", "generic", ...). Hosts ("music.youtube.com", "youtu.be") are accepted too.
  */
-export type Category = "YouTube" | "Instagram" | "TikTok" | "Music" | "Other";
+export type Category = "YouTube" | "Instagram" | "TikTok" | "Facebook" | "Music" | "Other";
 
-export const CATEGORIES: readonly Category[] = ["YouTube", "Instagram", "TikTok", "Music", "Other"];
+export const CATEGORIES: readonly Category[] = ["YouTube", "Instagram", "TikTok", "Facebook", "Music", "Other"];
 
 function norm(site: string): string {
   return (site ?? "")
@@ -25,6 +25,7 @@ export function categoryOf(site: string): Category {
   if (s.includes("youtube") || s.includes("youtu.be")) return "YouTube";
   if (s.includes("instagram")) return "Instagram";
   if (s.includes("tiktok")) return "TikTok";
+  if (s.includes("facebook") || s === "fb.watch" || s === "fb.com") return "Facebook";
   return "Other";
 }
 

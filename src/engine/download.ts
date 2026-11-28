@@ -457,7 +457,7 @@ async function downloadAdaptive(
 
 async function runDirect(req: DownloadRequest, emit: Emit, signal: AbortSignal): Promise<DownloadProgress> {
   if (!isYouTubeUrl(req.url) && req.info?.source !== "youtubei") {
-    fail("unsupported_url", "Only YouTube, TikTok and Instagram links can be downloaded on this device. Other sites need the desktop app.");
+    fail("unsupported_url", "Only YouTube, TikTok, Instagram and Facebook links can be downloaded on this device. Other sites need the desktop app.");
   }
   const [kind, value = ""] = req.formatId.split(":");
   // Guard before any network work: the Android format picker hides these, but never let them through.
@@ -552,7 +552,7 @@ async function runAndroidYtdlp(
 ): Promise<DownloadProgress> {
   const [kind, value = ""] = req.formatId.split(":");
   if (kind === "thumb") {
-    formatError("Thumbnails from TikTok and Instagram can be saved in the desktop app only.", req.formatId);
+    formatError("Thumbnails from TikTok, Instagram and Facebook can be saved in the desktop app only.", req.formatId);
   }
   const audioFmt = kind === "audio" ? value || "m4a" : undefined;
   if (audioFmt === "mp3") formatError(MP3_TEXT, req.formatId);

@@ -1,4 +1,4 @@
-"""Workaround ladder for TikTok and Instagram (Android yt-dlp bridge).
+"""Workaround ladder for TikTok, Instagram and Facebook (Android yt-dlp bridge).
 
 Pure module: no yt_dlp import, so the host test suite (src/test/python) can import it.
 
@@ -30,6 +30,7 @@ BACKOFF_SECONDS = 8.0
 _SITES = (
     ("tiktok", ("tiktok.com",)),
     ("instagram", ("instagram.com", "instagr.am")),
+    ("facebook", ("facebook.com", "fb.watch", "fb.com")),
 )
 
 # Alternative app API host for attempt 3 (README example of yt-dlp's tiktok:api_hostname).
@@ -42,7 +43,7 @@ _CHUNK = 10 * 1024 * 1024
 
 
 def site_for(host):
-    """"tiktok" / "instagram" for a ladder host (or a subdomain such as vm.tiktok.com), else None."""
+    """"tiktok" / "instagram" / "facebook" for a ladder host (or a subdomain such as vm.tiktok.com), else None."""
     h = str(host or "").lower().rstrip(".")
     if not h:
         return None

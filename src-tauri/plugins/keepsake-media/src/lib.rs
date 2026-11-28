@@ -163,6 +163,9 @@ pub const YTDLP_HOSTS: &[&str] = &[
     "vt.tiktok.com",
     "instagram.com",
     "instagr.am",
+    "facebook.com",
+    "fb.watch",
+    "fb.com",
 ];
 
 /// YouTube hosts yt-dlp may serve on Android (exact host match only, no other
@@ -335,7 +338,7 @@ fn validate_mux(video: &str, audio: &str, out_dir: &str, file_name: &str) -> Res
 /// one of `YTDLP_YOUTUBE_HOSTS`.
 fn validate_ytdlp_url(raw: &str) -> Result<(), String> {
     let err = || {
-        format!("ytdlp:unsupported_url: Only https TikTok, Instagram and YouTube links are supported on Android: {raw}")
+        format!("ytdlp:unsupported_url: Only https TikTok, Instagram, Facebook and YouTube links are supported on Android: {raw}")
     };
     let url = tauri::Url::parse(raw).map_err(|_| err())?;
     if url.scheme() != "https" {
@@ -1609,6 +1612,14 @@ mod tests {
             "https://vm.tiktok.com/ZM123/",
             "https://www.instagram.com/reel/abc/",
             "https://instagr.am/p/x",
+            "https://www.facebook.com/watch?v=123",
+            "https://web.facebook.com/watch/?v=123",
+            "https://m.facebook.com/cnn/videos/123/",
+            "https://mbasic.facebook.com/reel/123",
+            "https://www.facebook.com/share/v/AbC123/",
+            "https://www.facebook.com/share/r/AbC123/",
+            "https://fb.watch/abc123/",
+            "https://fb.com/videos/123",
         ] {
             assert!(validate_ytdlp_url(u).is_ok(), "{u}");
         }
@@ -1621,6 +1632,11 @@ mod tests {
             "https://tiktok.com.evil.com/x",
             "https://nottiktok.com/x",
             "https://instagram.com@evil.com/x",
+            "http://www.facebook.com/watch?v=1",
+            "https://notfacebook.com/watch?v=1",
+            "https://facebook.com.evil.com/x",
+            "https://fb.watch.evil.com/x",
+            "https://facebook.com@evil.com/x",
             // youtube.com is now accepted (YTDLP_YOUTUBE_HOSTS); see ytdlp_url_youtube_hosts.
             "not a url",
             "",
