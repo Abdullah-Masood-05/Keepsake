@@ -1,6 +1,6 @@
 [package]
 name = "keepsake"
-version = "2.1.0"
+version = "3.0.0"
 license = "PolyForm-Noncommercial-1.0.0"
 edition = "2021"
 # tauri-plugin-http 2.8 and tauri-plugin-fs 2.7 declare rust-version 1.90.
