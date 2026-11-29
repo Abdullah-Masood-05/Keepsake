@@ -12,7 +12,9 @@ import {
   forgetHiddenStreams,
   hiddenStreams,
   isAndroidYtdlpSupported,
-  isInstagramHost,
+  isFacebookHost,
+  isMetaHost,
+  offerFacebookFullRoute,
   offerInstagramFullRoute,
 } from "./android-ytdlp";
 import { EngineError, fail, toAppError } from "./errors";
@@ -84,16 +86,20 @@ async function fetchInfoInner(url: string, opts: FetchInfoOptions): Promise<Vide
       const info = await fetchAndroidInfo(url, opts.signal);
       // HLS/DASH-only TikTok / Instagram post: its "Best available" row needs the full route. When that is not ready,
       // drop the private copy so the picker shows the disabled "No video we can save" row (as before), not a dead end.
-      if (bestStreamsByHeight(info).size === 0 && hiddenStreams(info).some((s) => s.kind !== "audio-only")) {
+      // Facebook with the full route ready: every DASH height is offered (merged by yt-dlp + ffmpeg), Best = the tallest.
+      const fbFull = isFacebookHost(info.url) && (await androidYtdlpReady()) && offerFacebookFullRoute(info);
+      if (fbFull) {
+        // nothing else to do: the picker and the download read the plan
+      } else if (bestStreamsByHeight(info).size === 0 && hiddenStreams(info).some((s) => s.kind !== "audio-only")) {
         if (!(await androidYtdlpReady())) forgetHiddenStreams(info);
-      } else if (isInstagramHost(info.url) && bestStreamsByHeight(info).size === 0 && info.streams.some((s) => s.kind !== "audio-only")) {
-        // Instagram only: video the phone cannot mux (VP9 DASH + AAC). With the full route ready, offer "Best
+      } else if (isMetaHost(info.url) && bestStreamsByHeight(info).size === 0 && info.streams.some((s) => s.kind !== "audio-only")) {
+        // Instagram / Facebook only: video the phone cannot mux (VP9 DASH + AAC). With the full route ready, offer "Best
         // available" through it; otherwise the picker says the built-in engine is needed (formats.ts).
         if (await androidYtdlpReady()) offerInstagramFullRoute(info);
       }
       return info;
     }
-    fail("unsupported_url", "Only YouTube, TikTok and Instagram links work in the Android app. Other sites need the desktop app.");
+    fail("unsupported_url", "Only YouTube, TikTok, Instagram and Facebook links work in the Android app. Other sites need the desktop app.");
   }
   // Desktop: youtubei.js is fast for YouTube; yt-dlp covers everything else and YouTube fallbacks.
   if (yt) {

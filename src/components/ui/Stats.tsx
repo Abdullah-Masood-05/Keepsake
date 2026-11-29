@@ -166,11 +166,12 @@ export function ActivityChart({ days, height = 120 }: { days: { day: string; cou
   );
 }
 
-export const CATEGORY_ORDER = ["YouTube", "Instagram", "TikTok", "Music", "Other"] as const;
+export const CATEGORY_ORDER = ["YouTube", "Instagram", "TikTok", "Facebook", "Music", "Other"] as const;
 export const CATEGORY_ICON: Record<string, IconName> = {
   YouTube: "play",
   Instagram: "camera",
   TikTok: "note",
+  Facebook: "video",
   Music: "audio",
   Other: "globe",
 };

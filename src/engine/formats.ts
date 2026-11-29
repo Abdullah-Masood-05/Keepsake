@@ -6,15 +6,27 @@
  * - Android (youtubei.js + keepsake-media plugin): every height that has a muxable video stream; the native mux
  *   writes MP4 (AVC/HEVC + AAC) or WebM (VP8/VP9/AV1 + Opus/Vorbis) without re-encoding. Audio M4A (default, no
  *   conversion) and WAV (AAC decoded to PCM). MP3, FLAC and Opus need encoders Android does not ship yet.
- * - Android, TikTok/Instagram (yt-dlp via Chaquopy, info.source === "ytdlp"): "Best available" plus every height in
+ * - Android, TikTok/Instagram/Facebook (yt-dlp via Chaquopy, info.source === "ytdlp"): "Best available" plus every height in
  *   bestStreamsByHeight (shared with pickYtdlpFormat), audio M4A and WAV (MP3 shown disabled), no thumbnails.
  * - Android, YouTube through the self-contained yt-dlp route (info.ytdlpFull): the desktop video rows (yt-dlp + bundled ffmpeg merge), audio M4A and WAV, no MP3 yet, no thumbnails.
  * - Web (dev preview without Tauri): progressive MP4 at or below 360p and thumbnails; no audio (nothing can extract
  *   or convert it in the browser).
  */
 import type { AudioFormat, FormatOption, Platform, ThumbnailFormat, VideoInfo } from "../lib/types";
-import { bestStreamsByHeight, hiddenStreams, instagramBestFallback, instagramNeedsFullEngine, pickYtdlpFormat } from "./android-ytdlp";
+import {
+  bestStreamsByHeight,
+  facebookFullHeights,
+  hiddenStreams,
+  instagramBestFallback,
+  instagramNeedsFullEngine,
+  isFacebookHost,
+  pickYtdlpFormat,
+} from "./android-ytdlp";
 import { platform } from "./platform";
+
+/** Facebook video only the bundled ffmpeg can save (VP9 video + AAC audio) while that engine is not ready. */
+export const FACEBOOK_FULL_ENGINE_TEXT =
+  "This Facebook video needs Keepsake's built-in video engine, which isn't ready on this phone. Try Audio, reinstall Keepsake, or use the desktop app.";
 
 /** Instagram video only the bundled ffmpeg can save (VP9 video + AAC audio) while that engine is not ready. */
 export const INSTAGRAM_FULL_ENGINE_TEXT =
@@ -212,7 +224,33 @@ function androidYtdlpOptions(info: VideoInfo): FormatOption[] {
   const byHeight = bestStreamsByHeight(info);
   const heights = [...byHeight.keys()].toSorted((a, b) => b - a);
   const top = heights.length > 0 ? byHeight.get(heights[0]) : undefined;
-  if (top) {
+  const fbFull = facebookFullHeights(info);
+  if (fbFull.length > 0) {
+    // Facebook, full route ready: every DASH height, merged by yt-dlp + the bundled ffmpeg into MP4. Best = the tallest.
+    const def = fbFull.find((f) => f.height <= 1080);
+    out.push({
+      id: "video:best",
+      mode: "video",
+      label: "Best available",
+      ext: "mp4",
+      isDefault: def === undefined,
+      needsMerge: true,
+      needsConversion: false,
+    });
+    for (const f of fbFull) {
+      out.push({
+        id: `video:${f.height}`,
+        mode: "video",
+        label: qualityLabel(f.height, f.video.fps),
+        height: f.height,
+        fps: f.video.fps || undefined,
+        ext: "mp4",
+        isDefault: f === def,
+        needsMerge: true,
+        needsConversion: false,
+      });
+    }
+  } else if (top) {
     const def = heights.find((h) => h <= 1080);
     out.push({
       id: "video:best",
@@ -263,7 +301,9 @@ function androidYtdlpOptions(info: VideoInfo): FormatOption[] {
     const reason = photo
       ? "This post has photos, not a video. Save images with the desktop app."
       : instagramNeedsFullEngine(info)
-        ? INSTAGRAM_FULL_ENGINE_TEXT
+        ? isFacebookHost(info.url)
+          ? FACEBOOK_FULL_ENGINE_TEXT
+          : INSTAGRAM_FULL_ENGINE_TEXT
         : "No video we can save on Android for this link. Try Audio, or use the desktop app.";
     out.push({
       id: "video:none",

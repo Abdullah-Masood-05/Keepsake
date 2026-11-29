@@ -1,5 +1,5 @@
 /**
- * Android TikTok / Instagram downloads through yt-dlp running in-process (Chaquopy) behind the native
+ * Android TikTok / Instagram / Facebook downloads through yt-dlp running in-process (Chaquopy) behind the native
  * "keepsake-media" Tauri plugin. Contract: plan-docs/07-android-ytdlp-plan.md section 2, src/engine/CONTRACT.md.
  *
  *   command "ytdlp_info",     args { url },                                   resolves { ok: true, info: YtdlpInfo }
@@ -35,6 +35,9 @@ export const ANDROID_YTDLP_HOSTS: readonly string[] = [
   "vt.tiktok.com",
   "instagram.com",
   "instagr.am",
+  "facebook.com",
+  "fb.watch",
+  "fb.com",
 ] as const;
 
 export const YTDLP_ERROR_CODES: readonly string[] = [
@@ -97,10 +100,10 @@ export const PERMISSION_TEXT = "Keepsake can't save to this folder. Pick Downloa
 export const MP3_TEXT = "MP3 isn't available on Android yet. Choose M4A.";
 
 const ANDROID_TEXT: Record<string, string> = {
-  unsupported_url: "This link isn't supported. Paste a TikTok or Instagram video link.",
+  unsupported_url: "This link isn't supported. Paste a TikTok, Instagram or Facebook video link.",
   login_required:
     "This post needs you to be signed in, which Keepsake can't do on Android yet. Try a public post, or use the desktop app.",
-  rate_limited: "Instagram or TikTok is asking us to slow down. Wait a few minutes, then try again.",
+  rate_limited: "Instagram, Facebook or TikTok is asking us to slow down. Wait a few minutes, then try again.",
   forbidden: "The site refused access. The post may be private or restricted.",
   not_found: "The post wasn't found. The link may be wrong or the video was removed.",
   parse_failed: "Couldn't read this page. The site may have changed; a Keepsake update may fix it.",
@@ -119,7 +122,11 @@ const ANDROID_TEXT: Record<string, string> = {
   bot_check: "YouTube asked to confirm you're not a bot. Try again later or use the desktop app.",
 };
 
-const MISSING_TEXT = "TikTok and Instagram downloads aren't available in this build. Reinstall Keepsake.";
+const MISSING_TEXT = "TikTok, Instagram and Facebook downloads aren't available in this build. Reinstall Keepsake.";
+
+/** login_required for a Facebook link: Facebook hides most non-public videos from anonymous requests. */
+export const FACEBOOK_LOGIN_TEXT =
+  "This Facebook video is private or needs a login, which Keepsake can't do on Android yet. Try a public video, or use the desktop app.";
 
 /** Plugin not registered, command unknown, or the capability does not allow it. */
 const MISSING_RE = /plugin\b.*\bnot (found|initialized|registered)|command\b.*\bnot found|unknown command|not allowed|denied/i;
@@ -156,7 +163,25 @@ export function isInstagramHost(url: string): boolean {
   return INSTAGRAM_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
 }
 
-const isInstagramInfo = (info: VideoInfo) => isInstagramHost(info.url);
+/** Facebook part of ANDROID_YTDLP_HOSTS (exact host or any subdomain: www., m., web., mbasic.). */
+const FACEBOOK_HOSTS: readonly string[] = ["facebook.com", "fb.watch", "fb.com"];
+
+/** Pure: isAndroidYtdlpHost(url) and the host is Facebook. */
+export function isFacebookHost(url: string): boolean {
+  if (!isAndroidYtdlpHost(url)) return false;
+  const h = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+  return FACEBOOK_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
+}
+
+/**
+ * Pure: Instagram or Facebook. Both give yt-dlp formats the generic rules mishandle (codec-less formats, missing
+ * heights, VP9-in-MP4 DASH next to AAC audio), so every rule that used to be Instagram-only is gated on this.
+ */
+export function isMetaHost(url: string): boolean {
+  return isInstagramHost(url) || isFacebookHost(url);
+}
+
+const isInstagramInfo = (info: VideoInfo) => isMetaHost(info.url);
 
 /** platform() === "android" && isAndroidYtdlpHost(url). */
 export function isAndroidYtdlpSupported(url: string): boolean {
@@ -203,12 +228,19 @@ function instagramKind(f: YtdlpFormat): StreamInfo["kind"] | undefined {
   return undefined;
 }
 
-/** Instagram only: toStream with instagramKind, and a missing height taken from format_note ("720p", "1080p60"). */
-function toInstagramStream(f: YtdlpFormat): StreamInfo {
+/**
+ * Facebook's progressive "sd" / "hd" files carry no codec, height or note (they are H.264 + AAC MP4). Nominal heights
+ * keep them listable and ranked: hd above sd, so "Best available" is the playable hd file.
+ */
+const FACEBOOK_NOMINAL_HEIGHT: Readonly<Record<string, number>> = { sd: 360, hd: 720 };
+
+/** Instagram / Facebook: toStream with instagramKind, and a missing height taken from format_note ("720p", "1080p60"). */
+function toInstagramStream(f: YtdlpFormat, facebook = false): StreamInfo {
   const s = toStream(f, instagramKind(f));
   if (s.kind !== "audio-only" && s.height === undefined) {
     const m = /(?:^|\D)(\d{3,4})p(?:\d{2,3})?\b/i.exec(f.format_note ?? "");
     if (m) s.height = Number(m[1]);
+    else if (facebook && s.kind === "progressive" && !f.vcodec && !f.acodec) s.height = FACEBOOK_NOMINAL_HEIGHT[String(f.format_id).toLowerCase()];
   }
   return s;
 }
@@ -226,8 +258,9 @@ export function ytdlpInfoToVideoInfo(info: YtdlpInfo, requestedUrl: string, opts
   // Instagram only: codec-less formats are classified by ext / note, heights come from format_note when missing, and
   // http_dash_segments formats stay listable (one concrete format_id downloads through yt-dlp's native DashSegmentsFD,
   // no ffmpeg). TikTok / YouTube: unchanged.
-  const ig = isInstagramHost(info.webpage_url || requestedUrl);
-  const conv = ig ? toInstagramStream : (f: YtdlpFormat) => toStream(f);
+  const ig = isMetaHost(info.webpage_url || requestedUrl);
+  const fb = ig && isFacebookHost(info.webpage_url || requestedUrl);
+  const conv = ig ? (f: YtdlpFormat) => toInstagramStream(f, fb) : (f: YtdlpFormat) => toStream(f);
   for (const f of info.formats) {
     if (f.vcodec === "none" && f.acodec === "none") continue;
     if (!full && f.protocol !== "https" && f.protocol !== "http" && !(ig && f.protocol === "http_dash_segments")) {
@@ -320,6 +353,80 @@ export function instagramBestFallback(info: VideoInfo): boolean {
 export function instagramNeedsFullEngine(info: VideoInfo): boolean {
   if (info.source !== "ytdlp" || !isInstagramInfo(info)) return false;
   return info.streams.some((s) => s.kind !== "audio-only") && !instagramBestFallback(info) && bestStreamsByHeight(info).size === 0;
+}
+
+/** One Facebook quality served by the full route: a DASH video-only stream plus the shared DASH audio. */
+export interface FacebookFullHeight {
+  height: number;
+  video: StreamInfo;
+  audio: StreamInfo;
+}
+
+interface FacebookFullPlan {
+  /** Heights, highest first. */
+  heights: FacebookFullHeight[];
+  /** Progressive "sd" / "hd" files, kept as in-selector fallbacks. */
+  progressive: StreamInfo[];
+}
+
+/** Infos for which index.ts found the full route ready and a usable DASH ladder (see offerFacebookFullRoute). */
+const facebookFull = new WeakMap<VideoInfo, FacebookFullPlan>();
+
+/** Format ids that may appear inside a -f selector (selection allow-list: keepsake_selection._FORMAT_ID). */
+const SAFE_FORMAT_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * Facebook only (index.ts, full route ready): every distinct DASH height (VP9 video-only in MP4) paired with the best
+ * DASH audio becomes a selectable quality that yt-dlp downloads and merges with the bundled ffmpeg. Returns false (and
+ * changes nothing) for other hosts, when no DASH video + audio pair exists, or when a progressive file is nominally
+ * taller than the tallest DASH height (then the legacy hd file is the better "Best"). The nominal sd/hd rows
+ * disappear from the picker once this is on; they stay in the selector as fallbacks.
+ */
+export function offerFacebookFullRoute(info: VideoInfo): boolean {
+  if (info.source !== "ytdlp" || !isFacebookHost(info.url)) return false;
+  const audio = info.streams
+    .filter((s) => s.kind === "audio-only" && (s.ext ?? "").toLowerCase() === "m4a" && SAFE_FORMAT_ID.test(s.id))
+    .toSorted(byAudioQuality)[0];
+  if (!audio) return false;
+  const rank = sameHeightRank(info);
+  const best = new Map<number, StreamInfo>();
+  for (const s of info.streams) {
+    if (s.kind !== "video-only" || !s.height || !SAFE_FORMAT_ID.test(s.id)) continue;
+    const prev = best.get(s.height);
+    if (!prev || rank(s, prev) < 0) best.set(s.height, s);
+  }
+  if (best.size === 0) return false;
+  const progressive = info.streams.filter((s) => s.kind === "progressive" && SAFE_FORMAT_ID.test(s.id));
+  const top = Math.max(...best.keys());
+  if (progressive.some((s) => (s.height ?? 0) > top)) return false;
+  const heights = [...best.entries()].toSorted((a, b) => b[0] - a[0]).map(([height, video]) => ({ height, video, audio }));
+  facebookFull.set(info, { heights, progressive });
+  return true;
+}
+
+/** Facebook qualities served by the full route, highest first; empty unless offerFacebookFullRoute accepted the info. */
+export function facebookFullHeights(info: VideoInfo): readonly FacebookFullHeight[] {
+  return facebookFull.get(info)?.heights ?? [];
+}
+
+/**
+ * Facebook only: the yt-dlp argv for "video:best" / "video:<h>" on the full route, or null (audio, other hosts, no plan,
+ * no height at or below the request). The selector is "<dash video>+<dash audio>" followed by the progressive files as
+ * fallbacks (nominal height at or below the request first, tallest first, then the taller ones), so a failed DASH
+ * fetch still yields hd / sd.
+ */
+export function facebookFullSelection(info: VideoInfo, uiFormatId: string): string[] | null {
+  const plan = facebookFull.get(info);
+  const [kind, arg] = uiFormatId.split(":");
+  if (!plan || kind !== "video") return null;
+  const limit = arg === "best" ? Number.POSITIVE_INFINITY : /^\d+$/.test(arg ?? "") ? Number(arg) : 0;
+  const hs = plan.heights.find((h) => h.height <= limit);
+  if (!hs) return null;
+  const cap = hs.height;
+  const within = plan.progressive.filter((s) => (s.height ?? 0) <= cap).toSorted((a, b) => (b.height ?? 0) - (a.height ?? 0));
+  const above = plan.progressive.filter((s) => (s.height ?? 0) > cap).toSorted((a, b) => (a.height ?? 0) - (b.height ?? 0));
+  const sel = [`${hs.video.id}+${hs.audio.id}`, ...[...within, ...above].map((s) => s.id)].join("/");
+  return ["-f", sel, "--merge-output-format", "mp4"];
 }
 
 export interface YtdlpPick {
@@ -658,16 +765,18 @@ export function ytdlpAlternatives(info: VideoInfo, uiFormatId: string, primary: 
 }
 
 /** Any rejection text -> AppError. Never throws. */
-export function mapYtdlpError(message: string): AppError {
+export function mapYtdlpError(message: string, url?: string): AppError {
   const text = typeof message === "string" ? message : rawText(message);
   const m = /ytdlp:([a-z_]+):\s*([\s\S]*)/.exec(text);
   if (m && (YTDLP_ERROR_CODES.includes(m[1]) || YTDLP_FULL_ERROR_CODES.includes(m[1]))) {
     // Marker-less "unknown" still maps below; known codes map here.
     const code = m[1];
     const detail = m[2].replace(/\s+/g, " ").trim().slice(0, 300) || undefined;
+    // Facebook: yt-dlp prefixes its errors with "[facebook]"; the caller may also know the URL.
+    const facebook = (url !== undefined && isFacebookHost(url)) || /\[facebook\]/i.test(m[2]);
     return {
       code: code as AppErrorCode,
-      message: ANDROID_TEXT[code] ?? ANDROID_TEXT.unknown,
+      message: code === "login_required" && facebook ? FACEBOOK_LOGIN_TEXT : (ANDROID_TEXT[code] ?? ANDROID_TEXT.unknown),
       detail,
       cookiesHint: false,
     };
@@ -702,7 +811,7 @@ export async function fetchAndroidInfo(url: string, signal?: AbortSignal): Promi
     res = await Promise.race([invoke<unknown>("plugin:keepsake-media|ytdlp_info", { url }), aborted]);
   } catch (e) {
     if (e instanceof EngineError) throw e;
-    throw new EngineError(mapYtdlpError(rawText(e)));
+    throw new EngineError(mapYtdlpError(rawText(e), url));
   } finally {
     if (onAbort) signal?.removeEventListener("abort", onAbort);
     aborted.catch(() => undefined);
@@ -751,7 +860,7 @@ export async function downloadAndroid(args: {
       ...(args.full === true ? { full: true } : {}),
     });
   } catch (e) {
-    throw new EngineError(mapYtdlpError(rawText(e)));
+    throw new EngineError(mapYtdlpError(rawText(e), args.url));
   }
   const r = res as { path?: unknown; bytes?: unknown } | null;
   if (!r || typeof r.path !== "string" || r.path === "" || typeof r.bytes !== "number" || !Number.isFinite(r.bytes)) {

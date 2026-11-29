@@ -53,6 +53,7 @@
     "keepsake-media:allow-open-app-settings",
     "keepsake-media:allow-source-folder",
     "keepsake-media:allow-save-to-relative-path",
+    "keepsake-media:allow-clipboard-read",
     "fs:default",
     "fs:allow-open",
     "fs:allow-write",

@@ -175,7 +175,7 @@ _RULES = (
     ("js_runtime_missing", ("no supported javascript runtime",)),
     # Before not_found ("ffmpeg not found").
     ("ytdlp_missing", ("ffmpeg not found", "ffmpeg-location", "ffprobe and ffmpeg not found", "ffmpeg is not installed")),
-    ("login_required", ("login", "log in", "sign in", "cookies", "private", "authentication", "not available for anonymous")),
+    ("login_required", ("login", "log in", "sign in", "cookies", "private", "authentication", "not available for anonymous", "registered users")),
     ("rate_limited", ("429", "too many requests", "rate-limit", "rate limit")),
     ("forbidden", ("403", "forbidden")),
     ("not_found", ("404", "not found", "video unavailable", "no longer available", "has been removed")),
@@ -240,7 +240,7 @@ def _error(exc):
 
 
 def _ladder_site(url):
-    """"tiktok" / "instagram" when the retry ladder applies to url, else None (YouTube and every other host)."""
+    """"tiktok" / "instagram" / "facebook" when the retry ladder applies to url, else None (YouTube and every other host)."""
     if _lad is None:
         return None
     try:
@@ -263,7 +263,7 @@ def _wait(seconds, job):
 
 def _ladder(url, job, run, between=None):
     """Runs run(overrides) and returns its result. Non-ladder hosts: exactly one call, run({}).
-    TikTok/Instagram: attempt 1 is run({}) too (the normal options); after a retryable failure
+    TikTok/Instagram/Facebook: attempt 1 is run({}) too (the normal options); after a retryable failure
     (keepsake_ladder.next_step) attempts 2 and 3 get keepsake_ladder.attempt_overrides. Errors the
     bridge raised itself (_Fail) and final codes are never retried. between() runs before every
     retry (download: remove partial files). The last error is re-raised unchanged."""

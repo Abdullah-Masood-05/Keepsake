@@ -29,13 +29,16 @@ import { transcodeAudio } from "./android-media";
 import {
   cancelAndroid,
   downloadAndroid,
+  facebookFullSelection,
   fetchAndroidInfo,
   hiddenStreams,
   isAndroidYtdlpHost,
   isAndroidYtdlpSupported,
+  isFacebookHost,
   mapYtdlpError,
   MP3_TEXT,
   muxAndroid,
+  offerFacebookFullRoute,
   PERMISSION_TEXT,
   pickYtdlpFormat,
   runWithRetry,
@@ -457,7 +460,7 @@ async function downloadAdaptive(
 
 async function runDirect(req: DownloadRequest, emit: Emit, signal: AbortSignal): Promise<DownloadProgress> {
   if (!isYouTubeUrl(req.url) && req.info?.source !== "youtubei") {
-    fail("unsupported_url", "Only YouTube, TikTok and Instagram links can be downloaded on this device. Other sites need the desktop app.");
+    fail("unsupported_url", "Only YouTube, TikTok, Instagram and Facebook links can be downloaded on this device. Other sites need the desktop app.");
   }
   const [kind, value = ""] = req.formatId.split(":");
   // Guard before any network work: the Android format picker hides these, but never let them through.
@@ -552,7 +555,7 @@ async function runAndroidYtdlp(
 ): Promise<DownloadProgress> {
   const [kind, value = ""] = req.formatId.split(":");
   if (kind === "thumb") {
-    formatError("Thumbnails from TikTok and Instagram can be saved in the desktop app only.", req.formatId);
+    formatError("Thumbnails from TikTok, Instagram and Facebook can be saved in the desktop app only.", req.formatId);
   }
   const audioFmt = kind === "audio" ? value || "m4a" : undefined;
   if (audioFmt === "mp3") formatError(MP3_TEXT, req.formatId);
@@ -561,11 +564,13 @@ async function runAndroidYtdlp(
   }
   if (signal.aborted) fail("cancelled");
   const info = req.info?.source === "ytdlp" ? req.info : await fetchAndroidInfo(req.url, signal);
+  // Facebook, re-fetched here (the picker's info was not passed): rebuild the full-route plan when the engine is ready.
+  if (!req.info && isFacebookHost(info.url) && (await androidYtdlpReady())) offerFacebookFullRoute(info);
   const uiFormatId = audioFmt ? "audio:m4a" : req.formatId;
   const pick = pickYtdlpFormat(info, uiFormatId);
   // TikTok / Instagram: the workaround ladder (the first step is exactly the job below). Never YouTube.
   if (opts.ladder === true && isAndroidYtdlpHost(req.url) && !isYouTubeUrl(req.url)) {
-    return runAndroidYtdlpLadder(req, emit, signal, info, pick, audioFmt, uiFormatId);
+    return runAndroidYtdlpLadder(req, emit, signal, info, pick, audioFmt, uiFormatId, audioFmt ? null : facebookFullSelection(info, uiFormatId));
   }
   if (!pick) formatError("This format isn't available for this link on Android.", req.formatId);
 
@@ -622,6 +627,8 @@ async function runAndroidYtdlpLadder(
   pick: YtdlpPick | null,
   audioFmt: string | undefined,
   uiFormatId: string,
+  /** Facebook, full route ready: the first attempt is this yt-dlp selection (DASH merge, then hd / sd inside it). */
+  fullArgs: string[] | null = null,
 ): Promise<DownloadProgress> {
   const active = new Set<string>();
   const tried = new Set<string>();
@@ -633,14 +640,24 @@ async function runAndroidYtdlpLadder(
   signal.addEventListener("abort", onAbort, { once: true });
   try {
     let first: unknown;
+    if (fullArgs) {
+      // Facebook: "<dash video>+<dash audio>/hd/sd" through yt-dlp + the bundled ffmpeg. A failure goes on to the
+      // legacy hd / sd files below. Here ytdlp_missing means the bundled ffmpeg broke: the legacy bridge still works.
+      try {
+        return await runAndroidYtdlpFull(req, emit, signal, info, { retries: 0, args: fullArgs });
+      } catch (e) {
+        if (stopsLadder(e, signal) && codeOf(e) !== "ytdlp_missing") throw e;
+        first = e;
+      }
+    }
     if (pick) {
       try {
         return await runAndroidYtdlpJob(req, emit, signal, info, pick, audioFmt, { active, tried });
       } catch (e) {
         if (stopsLadder(e, signal)) throw e;
-        first = e;
+        first ??= e;
       }
-    } else {
+    } else if (first === undefined) {
       const streamOnly = hiddenStreams(info).some((s) => s.kind !== "audio-only");
       first = new EngineError({
         code: "format_unavailable",
@@ -682,7 +699,7 @@ async function runAndroidYtdlpLadder(
     if (clean) return clean;
 
     if (signal.aborted) fail("cancelled");
-    if (!offline && (await androidYtdlpReady())) {
+    if (!offline && !fullArgs && (await androidYtdlpReady())) {
       if (signal.aborted) fail("cancelled");
       steps.push("full");
       try {
@@ -917,7 +934,7 @@ async function runAndroidYtdlpFull(
   signal: AbortSignal,
   info: VideoInfo,
   /** TikTok / Instagram ladder step 3 only (retries 0: the bridge already retries). YouTube omits it: unchanged. */
-  opts: { retries?: number } = {},
+  opts: { retries?: number; args?: string[] } = {},
 ): Promise<DownloadProgress> {
   const [kind, value = ""] = req.formatId.split(":");
   if (kind !== "video" && kind !== "audio") formatError("This format isn't available for this link on Android.", req.formatId);
@@ -928,7 +945,7 @@ async function runAndroidYtdlpFull(
   }
   if (signal.aborted) fail("cancelled");
   // WAV is an M4A download plus the native transcode, so yt-dlp always gets the M4A selectors for audio.
-  const args = selectionArgs({ ...req, info, formatId: audioFmt ? "audio:m4a" : req.formatId }, { platform: "android" });
+  const args = opts.args ?? selectionArgs({ ...req, info, formatId: audioFmt ? "audio:m4a" : req.formatId }, { platform: "android" });
 
   const onAbort = () => void cancelAndroid(req.id);
   signal.addEventListener("abort", onAbort, { once: true });

@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
@@ -694,6 +696,24 @@ class KeepsakeMediaPlugin(private val activity: Activity) : Plugin(activity) {
     put("granted", KeepsakeStorage.isGranted(activity))
     put("sdk", Build.VERSION.SDK_INT)
     put("permanentlyDenied", KeepsakeStorage.isPermanentlyDenied(activity))
+  }
+
+  /**
+   * Reads the clipboard as text; the Android WebView's navigator.clipboard.readText() always rejects.
+   * Resolves {text, blocked}; never rejects. Runs on the UI thread, where the focused app may read.
+   */
+  @Command
+  fun clipboardRead(invoke: Invoke) {
+    activity.runOnUiThread {
+      try {
+        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip
+        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(activity)?.toString() ?: "" else ""
+        invoke.resolve(JSObject().apply { put("text", text); put("blocked", false) })
+      } catch (e: Exception) {
+        invoke.resolve(JSObject().apply { put("text", ""); put("blocked", true) })
+      }
+    }
   }
 
   /** Resolves {granted, sdk, permanentlyDenied} without prompting. */

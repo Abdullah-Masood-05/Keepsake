@@ -98,8 +98,17 @@ beforeEach(() => {
 });
 
 describe("host allow-list", () => {
-  test("exports the five hosts", () => {
-    expect([...ANDROID_YTDLP_HOSTS]).toEqual(["tiktok.com", "vm.tiktok.com", "vt.tiktok.com", "instagram.com", "instagr.am"]);
+  test("exports the eight hosts", () => {
+    expect([...ANDROID_YTDLP_HOSTS]).toEqual([
+      "tiktok.com",
+      "vm.tiktok.com",
+      "vt.tiktok.com",
+      "instagram.com",
+      "instagr.am",
+      "facebook.com",
+      "fb.watch",
+      "fb.com",
+    ]);
   });
 
   test("accepts TikTok and Instagram https links", () => {

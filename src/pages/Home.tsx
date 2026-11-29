@@ -26,7 +26,7 @@ import { computeStats, useLibrary } from "../state/library";
 import { isActive } from "../state/models";
 import { pickAndroidFolder } from "../engine/android-folder";
 import { DOWNLOADS_SAVE, GALLERY_SAVE } from "../engine/android-gallery";
-import { pickFolder, readClipboard } from "../state/native";
+import { pickFolder, readClipboard, readClipboardText } from "../state/native";
 import { toggleFavorite, useIsFavorite } from "../state/favorites";
 import { navigate, openAddLink, useCommand, type Command } from "../state/nav";
 import { useSources } from "../state/sources";
@@ -71,16 +71,6 @@ function presetChoice(format: FormatOption): PickerChoice {
     audioBitrate: format.mode === "audio" && HAS_BITRATE.has(format.audioFormat ?? "") ? 192 : undefined,
     streamId: undefined,
   };
-}
-
-/** Like readClipboard, but reports a blocked/unsupported clipboard so the UI can explain the fallback. */
-async function readClipboardChecked(): Promise<{ text: string; blocked: boolean }> {
-  if (!navigator.clipboard?.readText) return { text: "", blocked: true };
-  try {
-    return { text: await navigator.clipboard.readText(), blocked: false };
-  } catch {
-    return { text: "", blocked: true };
-  }
 }
 
 const RETRYABLE = new Set<string>(["network", "timeout", "rate_limited"]);
@@ -199,7 +189,7 @@ export function HomePage({ phone }: { phone: boolean }) {
         inputRef.current?.focus();
         inputRef.current?.select();
       } else if (c === "paste-and-fetch") {
-        void readClipboardChecked().then(({ text, blocked }) => {
+        void readClipboardText().then(({ text, blocked }) => {
           const v = text.trim();
           if (v) fetchNow(v);
           // Phone: explain why nothing happened instead of failing silently.
@@ -214,7 +204,7 @@ export function HomePage({ phone }: { phone: boolean }) {
                 : {
                     tone: "info",
                     title: "Clipboard is empty",
-                    body: "Copy a link from YouTube, TikTok or Instagram first.",
+                    body: "Copy a link from YouTube, TikTok, Instagram or Facebook first.",
                   },
             );
           inputRef.current?.focus();
@@ -229,7 +219,9 @@ export function HomePage({ phone }: { phone: boolean }) {
   // Phones also check when Home opens and when the app returns to the foreground.
   const pageActive = usePageActive();
   useEffect(() => {
-    if (!clipboardDetect || !pageActive) return;
+    // Android 12+ shows a system "pasted from your clipboard" toast on every read, so there the
+    // clipboard is only read on an explicit Paste, never automatically.
+    if (!clipboardDetect || !pageActive || platform === "android") return;
     let last = "";
     const onFocus = () => {
       void readClipboard().then((text) => {
@@ -252,7 +244,7 @@ export function HomePage({ phone }: { phone: boolean }) {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [clipboardDetect, phone, pageActive]);
+  }, [clipboardDetect, phone, pageActive, platform]);
 
   const onDownload = (choice: PickerChoice) => {
     if (!info) return;
@@ -767,8 +759,9 @@ function Link({ onClick, children }: { onClick: () => void; children: string }) 
     <button
       type="button"
       onClick={onClick}
-      // The ::before extends the hit area to 48px tall without changing the header layout.
-      className="relative rounded-sm text-[12px] font-medium text-accent transition-[opacity,transform] duration-150 before:absolute before:-inset-x-2 before:-inset-y-[16px] before:content-[''] hover:underline active:scale-[0.97]"
+      // The ::before extends the hit area to 48px tall (and leftwards) without changing the header layout; it stops at
+      // the right edge so it can't push the page wider than the screen.
+      className="relative shrink-0 whitespace-nowrap rounded-sm text-[12px] font-medium text-accent transition-[opacity,transform] duration-150 before:absolute before:-left-2 before:right-0 before:-inset-y-[16px] before:content-[''] hover:underline active:scale-[0.97]"
     >
       {children}
     </button>

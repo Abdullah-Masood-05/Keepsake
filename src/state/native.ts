@@ -157,10 +157,30 @@ export async function copyText(text: string): Promise<void> {
   }
 }
 
-export async function readClipboard(): Promise<string> {
-  try {
-    return await navigator.clipboard.readText();
-  } catch {
-    return "";
+/**
+ * Reads the clipboard as text. Android's WebView always rejects navigator.clipboard.readText(),
+ * so there it goes through the native plugin; desktop keeps the web API.
+ * `blocked` means the read itself failed or is unsupported (as opposed to an empty clipboard).
+ */
+export async function readClipboardText(): Promise<{ text: string; blocked: boolean }> {
+  if (platform() === "android") {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const r = await invoke<{ text?: string; blocked?: boolean }>("plugin:keepsake-media|clipboard_read");
+      const text = r?.text ?? "";
+      return { text, blocked: !!r?.blocked && !text };
+    } catch {
+      return { text: "", blocked: true };
+    }
   }
+  if (!navigator.clipboard?.readText) return { text: "", blocked: true };
+  try {
+    return { text: await navigator.clipboard.readText(), blocked: false };
+  } catch {
+    return { text: "", blocked: true };
+  }
+}
+
+export async function readClipboard(): Promise<string> {
+  return (await readClipboardText()).text;
 }

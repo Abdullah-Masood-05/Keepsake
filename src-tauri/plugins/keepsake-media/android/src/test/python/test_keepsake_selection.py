@@ -180,3 +180,14 @@ def test_check_postprocessors_rejected(pps):
 ])
 def test_is_format_part(path, name, expected):
     assert ks.is_format_part(path, name) is expected
+
+
+FB_FULL_BEST = ["-f", "1740195457241843v+1406037693452367a/hd/sd", "--merge-output-format", "mp4"]
+FB_FULL_540 = ["-f", "1740195463908509v+1406037693452367a/sd/hd", "--merge-output-format", "mp4"]
+
+
+@pytest.mark.parametrize("argv", [FB_FULL_BEST, FB_FULL_540, ["-f", "1740195457241843v+1406037693452367a", "--merge-output-format", "mp4"]])
+def test_facebook_dash_merge_with_progressive_fallbacks_is_accepted(argv):
+    assert ks.check_selection(argv) == argv
+    opts = ks.selection_to_opts(argv)
+    assert opts == {"format": argv[1], "merge_output_format": "mp4"}

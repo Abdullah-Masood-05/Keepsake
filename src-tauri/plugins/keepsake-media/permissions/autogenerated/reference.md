@@ -1,6 +1,6 @@
 ## Default Permission
 
-Allows the transcode command (Android audio conversion to M4A or WAV) and open_file (open a download in another app), and ytdlp_status / ytdlp_info / ytdlp_download / ytdlp_cancel / ytdlp_mux (yt-dlp with bundled QuickJS and ffmpeg for TikTok, Instagram and YouTube on Android), gallery_publish (save a finished download to the Android Gallery via MediaStore), folder_pick / folder_status / folder_save (save into a user-chosen folder through the Storage Access Framework), editor_probe / editor_export_video / editor_cancel (video crop, trim and mute export on Media3 Transformer), storage_permission_status / request_storage_permission / open_app_settings (storage permission), source_folder / save_to_relative_path (save into shared folders via MediaStore), and register_listener / remove_listener (the keepsake-editor-progress plugin event).
+Allows the transcode command (Android audio conversion to M4A or WAV) and open_file (open a download in another app), and ytdlp_status / ytdlp_info / ytdlp_download / ytdlp_cancel / ytdlp_mux (yt-dlp with bundled QuickJS and ffmpeg for TikTok, Instagram and YouTube on Android), gallery_publish (save a finished download to the Android Gallery via MediaStore), folder_pick / folder_status / folder_save (save into a user-chosen folder through the Storage Access Framework), editor_probe / editor_export_video / editor_cancel (video crop, trim and mute export on Media3 Transformer), storage_permission_status / request_storage_permission / open_app_settings (storage permission), source_folder / save_to_relative_path (save into shared folders via MediaStore), clipboard_read (read the Android clipboard natively), and register_listener / remove_listener (the keepsake-editor-progress plugin event).
 
 #### This default permission set includes the following:
 
@@ -25,6 +25,7 @@ Allows the transcode command (Android audio conversion to M4A or WAV) and open_f
 - `allow-open-app-settings`
 - `allow-source-folder`
 - `allow-save-to-relative-path`
+- `allow-clipboard-read`
 
 ## Permission Table
 
@@ -34,6 +35,32 @@ Allows the transcode command (Android audio conversion to M4A or WAV) and open_f
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`keepsake-media:allow-clipboard-read`
+
+</td>
+<td>
+
+Enables the clipboard_read command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`keepsake-media:deny-clipboard-read`
+
+</td>
+<td>
+
+Denies the clipboard_read command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
